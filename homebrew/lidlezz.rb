@@ -1,11 +1,11 @@
 # Homebrew cask. release.sh fills VERSION/SHA256/URL and writes homebrew/lidlezz.rb; copy it into your tap.
 cask "lidlezz" do
-  version "0.3.3"
-  sha256 "b52e82f904e345953cc6a626c31c2277a1cc6db6106c28629a2722491200382b"
+  version "0.4.0"
+  sha256 "e467cb7aec0b368dfa416e95f6fd5dc8a971944f41024f6d3674225838d6aaf4"
 
-  url "https://github.com/witcharon/lidlezz/releases/download/v0.3.3/Lidlezz-0.3.3.dmg"
+  url "https://github.com/witcharon/lidlezz/releases/download/v0.4.0/Lidlezz-0.4.0.dmg"
   name "Lidlezz"
-  desc "Keep Claude Code running with the MacBook lid closed, without cooking the Mac"
+  desc "Keep coding agents running with the MacBook lid closed"
   homepage "https://lidlezz.app"
 
   depends_on macos: :sonoma
