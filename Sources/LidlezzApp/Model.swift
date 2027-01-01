@@ -6,7 +6,19 @@ import LidlezzCore
 
 @MainActor
 final class Model: ObservableObject {
+    /// What the panel shows. Only kept up to date while it is open; `latest` always is.
     @Published var snap = Snapshot()
+    private var latest = Snapshot()
+    /// The temperature next to the menu bar icon; empty while the Mac may sleep.
+    @Published private(set) var menuTitle = ""
+    @Published var tab = PanelTab.now
+    @Published private(set) var samples: [BatterySample] = []
+    @Published private(set) var runs: [EmergencyRecord] = []
+    /// A short confirmation in the footer.
+    @Published private(set) var toast: String?
+    private var panelOpen = false
+    private var lastRefresh = Date.distantPast
+    private var sessionWatcher: DispatchSourceFileSystemObject?
     @Published var batteryFloor = Settings.batteryFloor { didSet { Settings.batteryFloor = batteryFloor } }
     @Published var idleMinutes = Settings.idleMinutes { didSet { Settings.idleMinutes = idleMinutes } }
     @Published var rejoinSSID = Settings.rejoinSSID { didSet { Settings.rejoinSSID = rejoinSSID } }
@@ -18,6 +30,7 @@ final class Model: ObservableObject {
     }
     @Published var emergency = EmergencyRecord.load()
     @Published var helper = Helper.State.notInstalled
+    @Published private var helperChecked = false
     @Published var agents: [(agent: Agent, wired: Bool)] = []
     @Published var notificationsAllowed = false
     /// Saved hotspots the Mac can rejoin without asking for a password.
@@ -37,11 +50,16 @@ final class Model: ObservableObject {
 
     init() {
         guardian.autoStart = autoStart
+        #if DEBUG
+        if Preview.isOn { Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.refresh() }; return }
+        #endif
         guardian.ownsSleep = true
+        queue.async { History.tidy(); Log.write("started \(Report.version)") }
         guardian.notify = { [weak self] notice in
             DispatchQueue.main.async { self?.handle(notice) }
         }
-        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.refresh() }
+        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.refreshIfDue() }
+        watchSessions()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
                                                           queue: .main) { [weak self] _ in self?.checkEmergency() }
         applyOpenAtLogin()
@@ -58,6 +76,13 @@ final class Model: ObservableObject {
 
     var canSelfUpdate: Bool { updater.canSelfUpdate }
 
+    var versionText: String {
+        #if DEBUG
+        if Preview.isStaged { return "" }
+        #endif
+        return Report.version
+    }
+
     var updateAvailable: String? { updater.available?.version }
 
     func checkForUpdateNow() { updater.checkNow() }
@@ -65,6 +90,7 @@ final class Model: ObservableObject {
     func copyBrewCommand() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(Install.brewUpgradeCommand, forType: .string)
+        say("Command copied")
     }
 
     private func checkForUpdate() {
@@ -73,8 +99,39 @@ final class Model: ObservableObject {
 
     // MARK: guarding
 
-    static func menuTitle(_ snap: Snapshot) -> String { snap.soc.map { String(format: "%.0f°", $0) } ?? "–" }
-    var runningFor: String { snap.startedAt.map { Guardian.duration(Date().timeIntervalSince($0)) } ?? "" }
+    var headline: String {
+        if !snap.guarding { return "Your Mac can sleep" }
+        if manualHold { return "Kept awake by hand" }
+        return snap.idleUntil == nil ? "Staying awake" : "Waiting for your next prompt"
+    }
+
+    var subline: String {
+        if manualHold, snap.guarding { return "\(manualLeft) left" }
+        let reason = snap.idleUntil != nil ? "No agent is working"
+            : snap.busyAgents.count > 1 ? "\(snap.busyAgents.count) agents working" : snap.holdReason
+        let text = reason.prefix(1).uppercased() + reason.dropFirst()
+        return snap.guarding ? "\(text) · \(runningFor)" : text
+    }
+
+    var stateColor: Color {
+        !snap.guarding ? .secondary.opacity(0.5) : snap.idleUntil == nil ? Theme.green : .accentColor
+    }
+
+    private var runningFor: String { snap.startedAt.map { Guardian.duration(Date().timeIntervalSince($0)) } ?? "" }
+
+    /// Without the helper everything looks fine until the lid closes, so say it up front.
+    var helperProblem: String? {
+        #if DEBUG
+        if Preview.isStaged { return nil }
+        #endif
+        guard helperChecked else { return nil }
+        switch helper {
+        case .ready: return nil
+        case .needsApproval: return "Closing the lid still sleeps your Mac. Allow Lidlezz in System Settings."
+        case .notInstalled: return "Closing the lid still sleeps your Mac. Sleep control isn't set up."
+        case .installedButUnreachable: return "Sleep control isn't answering. Closing the lid may sleep your Mac."
+        }
+    }
 
     /// The panel's manual override: keep the Mac awake for a while whatever the agents report.
     static let manualHours = 2.0
@@ -93,6 +150,11 @@ final class Model: ObservableObject {
         refresh()
     }
 
+    func endIdleWait() {
+        queue.async { self.guardian.endIdleWait() }
+        refresh()
+    }
+
     /// Re-read them, so a hotspot joined by hand a minute ago is offered here.
     func loadNetworks() {
         DispatchQueue.global().async {
@@ -106,9 +168,81 @@ final class Model: ObservableObject {
 
     func refresh() {
         queue.async {
-            let s = self.guardian.tick()
-            DispatchQueue.main.async { self.snap = s }
+            var s = self.guardian.tick()
+            #if DEBUG
+            if Preview.isOn { Preview.stage(&s) }
+            #endif
+            DispatchQueue.main.async {
+                self.lastRefresh = Date()
+                let heldBefore = self.latest.guarding
+                self.latest = s
+                let title = s.guarding ? s.soc.map { String(format: "%.0f°", $0) } ?? "–" : ""
+                if title != self.menuTitle { self.menuTitle = title }
+                if self.panelOpen {
+                    self.snap = s
+                    if s.guarding != heldBefore { self.loadHistory() }
+                }
+            }
         }
+    }
+
+    /// Every three seconds while there is something to watch, every fifteen otherwise. A hook event
+    /// does not wait for either.
+    private func refreshIfDue() {
+        if panelOpen || latest.needsCloseWatch || Date().timeIntervalSince(lastRefresh) >= 15 { refresh() }
+    }
+
+    /// The hooks write session files, so a change in their folder means an agent said something.
+    /// While sleep is already held the regular tick is soon enough.
+    private func watchSessions() {
+        let fd = open(Sessions.dir.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: .main)
+        source.setEventHandler { [weak self] in
+            guard let self, !self.latest.guarding else { return }
+            self.refresh()
+        }
+        source.setCancelHandler { Darwin.close(fd) }
+        source.resume()
+        sessionWatcher = source
+    }
+
+    func panelDidOpen() {
+        panelOpen = true
+        snap = latest
+        refresh()
+        checkPermissions()
+        loadHistory()
+    }
+
+    func panelDidClose() { panelOpen = false }
+
+    // MARK: history and diagnostics
+
+    func loadHistory() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let samples = History.samples(since: Date().addingTimeInterval(-86400))
+            let runs = History.runs(200)
+            DispatchQueue.main.async { (self.samples, self.runs) = (samples, runs) }
+        }
+    }
+
+    func copyReport() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let text = Report.text()
+            DispatchQueue.main.async {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                self.say("Report copied")
+            }
+        }
+    }
+
+    func showLog() { NSWorkspace.shared.activateFileViewerSelecting([Log.file]) }
+
+    private func say(_ text: String) {
+        toast = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if self.toast == text { self.toast = nil } }
     }
 
     private func handle(_ notice: Notice) {
@@ -166,7 +300,7 @@ final class Model: ObservableObject {
     func checkPermissions() {
         DispatchQueue.global().async {
             let state = Helper.state()
-            DispatchQueue.main.async { self.helper = state }
+            DispatchQueue.main.async { self.helper = state; self.helperChecked = true }
         }
         agents = Agents.present().map { ($0, Agents.isWired($0)) }
         notifier.isAllowed { self.notificationsAllowed = $0 }

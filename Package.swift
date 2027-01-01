@@ -17,6 +17,7 @@ let package = Package(
         .executableTarget(name: "lidlezz", dependencies: ["LidlezzCore"]),
         .executableTarget(name: "LidlezzHelper", dependencies: ["LidlezzCore"]),
         .executableTarget(name: "LidlezzApp", dependencies: ["LidlezzCore", .product(name: "Sparkle", package: "Sparkle")], resources: [.copy("Resources")]),
+        .testTarget(name: "LidlezzCoreTests", dependencies: ["LidlezzCore"]),
     ],
     swiftLanguageVersions: [.v5]
 )

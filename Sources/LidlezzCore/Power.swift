@@ -10,6 +10,18 @@ public struct Battery {
     public let onAC: Bool
     /// Power drawn from the battery. Zero while on AC.
     public let watts: Double
+    /// What a full charge holds today, in watt hours. Zero when unknown.
+    public let fullWattHours: Double
+
+    public init(percent: Int, charging: Bool, onAC: Bool, watts: Double, fullWattHours: Double) {
+        (self.percent, self.charging, self.onAC, self.watts, self.fullWattHours) = (percent, charging, onAC, watts, fullWattHours)
+    }
+
+    /// Hours until `floor` percent at this draw.
+    public func hoursLeft(to floor: Int, drawing watts: Double) -> Double? {
+        guard !onAC, watts > 0.5, fullWattHours > 0, percent > floor else { return nil }
+        return Double(percent - floor) / 100 * fullWattHours / watts
+    }
 }
 
 /// Sleep, lid and battery facts plus the root-only pmset/tmutil switches.
@@ -20,7 +32,7 @@ public enum Power {
         guard assertionID == 0 else { return }
         IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
                                     IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                    "Lidlezz is keeping Claude Code running" as CFString, &assertionID)
+                                    "Lidlezz is keeping a coding agent running" as CFString, &assertionID)
     }
 
     public static func releaseAwake() {
@@ -113,19 +125,46 @@ public enum Power {
               let percent = desc[kIOPSCurrentCapacityKey] as? Int
         else { return nil }
         let onAC = (desc[kIOPSPowerSourceStateKey] as? String) == kIOPSACPowerValue
-        let amps = Double((registryProperty("AppleSmartBattery", "InstantAmperage") as? Int) ?? 0)
-        let volts = Double((registryProperty("AppleSmartBattery", "Voltage") as? Int) ?? 0)
+        let amps = batteryFact("InstantAmperage")
+        let volts = batteryFact("Voltage")
         let watts = onAC ? 0 : abs(amps) * volts / 1_000_000
         return Battery(percent: percent, charging: (desc[kIOPSIsChargingKey] as? Bool) ?? false,
-                       onAC: onAC, watts: watts)
+                       onAC: onAC, watts: watts, fullWattHours: fullCharge * packVolts / 1000)
+    }
+
+    private static func batteryFact(_ key: String) -> Double {
+        Double((registryProperty("AppleSmartBattery", key) as? Int) ?? 0)
+    }
+
+    /// Every Apple Silicon MacBook has three cells in series. The live voltage sags and climbs with
+    /// the charge, so the average of a discharge is the better number for what is left.
+    private static let packVolts = 11.5
+
+    /// mAh. macOS 27 moved the raw figures into a dictionary of their own.
+    private static var fullCharge: Double { capacity("FullChargeCapacity", older: "AppleRawMaxCapacity") }
+
+    private static func capacity(_ key: String, older: String) -> Double {
+        let data = registryProperty("AppleSmartBattery", "BatteryData") as? [String: Any]
+        return (data?[key] as? Int).map(Double.init) ?? batteryFact(older)
+    }
+
+    /// "136 cycles, full charge 4145 of 4629 mAh"
+    public static func batteryHealth() -> String {
+        "\(Int(batteryFact("CycleCount"))) cycles, full charge \(Int(fullCharge)) of \(Int(capacity("DesignCapacity", older: "DesignCapacity"))) mAh"
     }
 
     // MARK: root-only switches, done by the helper daemon
 
     public static func hasSleepControl() -> Bool { Helper.state() == .ready }
-    public static func setSleepDisabled(_ on: Bool) { _ = Helper.setSleepDisabled(on) }
-    public static func setLowPowerMode(_ on: Bool) { _ = Helper.setLowPowerMode(on) }
-    public static func setTimeMachine(enabled: Bool) { _ = Helper.setTimeMachine(enabled: enabled) }
+    public static func setSleepDisabled(_ on: Bool) { report(Helper.setSleepDisabled(on), "disablesleep \(on ? 1 : 0)") }
+    public static func setLowPowerMode(_ on: Bool) { report(Helper.setLowPowerMode(on), "lowpowermode \(on ? 1 : 0)") }
+    public static func setTimeMachine(enabled: Bool) {
+        report(Helper.setTimeMachine(enabled: enabled), "Time Machine \(enabled ? "on" : "off")")
+    }
+
+    private static func report(_ ok: Bool, _ what: String) {
+        if !ok { Log.write("helper FAILED to set \(what)") }
+    }
 
     public static func sleepNow() {
         Shell.run("/usr/bin/pmset", ["sleepnow"])

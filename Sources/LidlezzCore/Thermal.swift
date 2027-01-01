@@ -20,21 +20,32 @@ public enum Thermal {
         return c
     }()
 
-    public static func sensors() -> [(name: String, celsius: Double)] {
-        guard let services = IOHIDEventSystemClientCopyServices(client) as? [HIDRef] else { return [] }
-        return services.compactMap { s in
-            guard let event = IOHIDServiceClientCopyEvent(s, temperatureEvent, 0, 0) else { return nil }
-            let name = (IOHIDServiceClientCopyProperty(s, "Product" as CFString) as? String) ?? "?"
-            return (name, IOHIDEventGetFloatValue(event, Int32(temperatureEvent << 16)))
+    private static func services() -> [(name: String, service: HIDRef)] {
+        (IOHIDEventSystemClientCopyServices(client) as? [HIDRef] ?? []).map {
+            ((IOHIDServiceClientCopyProperty($0, "Product" as CFString) as? String) ?? "?", $0)
         }
     }
 
-    /// Hottest CPU/GPU die sensor.
+    private static func celsius(_ service: HIDRef) -> Double? {
+        IOHIDServiceClientCopyEvent(service, temperatureEvent, 0, 0)
+            .map { IOHIDEventGetFloatValue($0, Int32(temperatureEvent << 16)) }
+    }
+
+    public static func sensors() -> [(name: String, celsius: Double)] {
+        services().compactMap { s in celsius(s.service).map { (s.name, $0) } }
+    }
+
+    /// The die sensors, found once: asking every sensor in the Mac took 45 ms on each tick.
+    private static var dieSensors: [HIDRef] = []
+
     /// Hottest die sensor. M2 and later expose "PMU tdie…"; M1 exposes "pACC/eACC MTR Temp Sensor…".
     public static func socCelsius() -> Double? {
-        let all = sensors()
+        if let hottest = dieSensors.compactMap(celsius).max() { return hottest }
+        // The first call, or the sensors we knew stopped answering: look again.
+        let all = services()
         let die = all.filter { $0.name.contains("tdie") }
         let cores = all.filter { $0.name.contains("ACC MTR Temp Sensor") }
-        return (die.isEmpty ? cores : die).map(\.celsius).max()
+        dieSensors = (die.isEmpty ? cores : die).map(\.service)
+        return dieSensors.compactMap(celsius).max()
     }
 }

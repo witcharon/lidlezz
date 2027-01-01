@@ -29,8 +29,7 @@ enum Shell {
 /// ~/Library/Application Support/Lidlezz
 public enum AppDir {
     public static let url: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let dir = base.appendingPathComponent("Lidlezz", isDirectory: true)
+        let dir = Agents.home.appendingPathComponent("Library/Application Support/Lidlezz", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }()

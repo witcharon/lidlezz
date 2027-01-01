@@ -2,7 +2,7 @@
 
 For maintainers with the Developer ID certificate.
 
-1. Bump `VERSION`, then run `./scripts/release.sh`. It signs with Developer ID, notarizes, and writes `dist/Lidlezz-<v>.dmg`, `dist/Lidlezz.dmg` (same file, stable name for the "latest" download link), `dist/appcast.xml`, `dist/latest.json` and `homebrew/lidlezz.rb`.
+1. Run `swift test`, bump `VERSION`, then run `./scripts/release.sh`. It signs with Developer ID, notarizes, and writes `dist/Lidlezz-<v>.dmg`, `dist/Lidlezz.dmg` (same file, stable name for the "latest" download link), `dist/appcast.xml`, `dist/latest.json` and `homebrew/lidlezz.rb`.
 2. Publish the GitHub release:
    `gh release create v<v> dist/Lidlezz-<v>.dmg dist/Lidlezz.dmg --repo witcharon/lidlezz`
 3. Copy `dist/appcast.xml` and `dist/latest.json` into `lidlezz-web/public/` and push (the site deploys itself).

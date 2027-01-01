@@ -1,6 +1,6 @@
 # Which Macs Lidlezz runs on
 
-Last updated: 2026-09-10
+Last updated: 2027-01-01
 
 ## Short answer
 
@@ -16,7 +16,7 @@ Intel Macs are not supported. On desktop Macs (mini, Studio, iMac, Pro) the app 
 | `NSXPCConnection.setCodeSigningRequirement` | Only the signed Lidlezz app may talk to the helper | macOS 13+ |
 | `pmset -a disablesleep 1` | Staying awake with the lid closed | Every Mac; needs root (helper) |
 | `pmset -a lowpowermode 1` | Low power in the bag | macOS 12+, Apple Silicon and 2019+ Intel laptops |
-| `taskpolicy -b` | Moving Claude Code to efficiency cores | Apple Silicon has P/E cores; on Intel it only lowers priority |
+| `taskpolicy -b` | Moving agents to the efficiency cores | Apple Silicon has P/E cores; on Intel it only lowers priority |
 | IOHIDEventSystemClient (private API) `PMU tdie…` / `pACC,eACC MTR Temp Sensor…` | SoC temperature, 85°/95° thresholds | Apple Silicon only; Intel SMC keys differ and are not read |
 | `IOPMrootDomain.AppleClamshellState` | Is the lid closed | Laptops only; always open on desktops |
 | `IOPSCopyPowerSourcesInfo`, `AppleSmartBattery` | Battery percentage and watts | Macs with a battery |
@@ -69,13 +69,13 @@ Mac mini (M1–M4), Mac Studio (M1 Max–M4 Ultra), iMac (M1–M4), Mac Pro (M2 
 
 ## macOS version
 
-Every Apple Silicon Mac runs macOS 14 Sonoma, 15 Sequoia and 26 Tahoe. Development and testing were done on macOS 26.5; 14 and 15 match the build target but are not tested end to end.
+Every Apple Silicon Mac runs macOS 14 Sonoma, 15 Sequoia and 26 Tahoe. Development and testing were done on macOS 26.5 and 27.0; 14 and 15 match the build target but are not tested end to end.
 
 ## Test status
 
 | Environment | Tested |
 |---|---|
-| MacBook Air M4, macOS 26.5 | Every feature, notarized install, Homebrew |
+| MacBook Air M4, macOS 26.5 and 27.0 | Every feature, notarized install, Homebrew |
 | M1 family | Sensor name fallback written, no device test |
 | M2, M3, M5 | Same sensor family (`PMU tdie`), no device test |
 | macOS 14 / 15 | Build target compatible, no device test |

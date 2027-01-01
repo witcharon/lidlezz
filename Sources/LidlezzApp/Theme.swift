@@ -21,9 +21,45 @@ struct IconTile: View {
     }
 }
 
-struct SectionLabel: View {
-    let text: String
+/// The one container of the panel. Groups get a card; nothing else gets a box.
+struct Card<Content: View>: View {
+    @ViewBuilder let content: Content
+
     var body: some View {
-        Text(text.uppercased()).font(.system(size: 11)).kerning(0.4).foregroundStyle(.secondary)
+        content.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+struct SwitchRow: View {
+    let title: String
+    var detail: String?
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 13))
+                if let detail {
+                    Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            Toggle(title, isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(.accentColor)
+        }
+    }
+}
+
+struct PulseDot: View {
+    let color: Color
+    let pulsing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Circle().fill(color).frame(width: 7, height: 7)
+            .phaseAnimator(pulsing && !reduceMotion ? [1, 0.35] : [1]) { dot, opacity in
+                dot.opacity(opacity)
+            } animation: { _ in .easeInOut(duration: 0.8) }
     }
 }

@@ -2,18 +2,21 @@ import AppKit
 import LidlezzCore
 
 let usage = """
-lidlezz — keep Claude Code running with the lid closed, without cooking the Mac.
+lidlezz: keep your coding agent running with the lid closed, without cooking the Mac.
 
   lidlezz                   lid-closed mode in the terminal (Ctrl-C turns it off)
-  lidlezz status            temperature, battery, lid, Claude Code sessions
+  lidlezz status            temperature, battery, lid, agent sessions
   lidlezz sensors           every temperature sensor
+  lidlezz history [count]   recent runs: how long, how much battery, how hot (20 by default)
+  lidlezz log [count]       what Lidlezz did and why (50 lines by default)
+  lidlezz report            everything a bug report needs, without your prompts
   lidlezz agents            which coding agents are installed and connected
   lidlezz hooks install     connect every agent found (or: hooks install cursor)
   lidlezz hooks uninstall
   lidlezz helper install    install the background helper that controls sleep (approve it in System Settings)
   lidlezz helper status
   lidlezz battery <percent> turn the mode off when the battery reaches this level (now \(Settings.batteryFloor)%)
-  lidlezz idle <minutes>    turn an automatically started mode off after this much idle time (now \(Settings.idleMinutes) min)
+  lidlezz idle <minutes>    keep the Mac up this long after the last job, \(Settings.idleRange.lowerBound)-\(Settings.idleRange.upperBound) (now \(Settings.idleMinutes) min)
 """
 
 func line(_ s: Snapshot) -> String {
@@ -54,6 +57,8 @@ func guardLoop() {
     Guardian.terminal = guardian
     guardian.autoStart = Settings.autoStart
     guardian.ownsSleep = true
+    History.tidy()
+    Log.write("started \(Report.version) in the terminal")
     // In the terminal the command itself is the request: hold until Ctrl-C.
     guardian.holdManually(for: .greatestFiniteMagnitude)
     if !Power.hasSleepControl() { print("helper not ready: the lid will still sleep the Mac") }
@@ -76,6 +81,11 @@ case "sensors":
     for s in Thermal.sensors().sorted(by: { $0.celsius > $1.celsius }) {
         print(String(format: "%6.1f°  %@", s.celsius, s.name))
     }
+case "history":
+    print(History.runs(args.dropFirst().first.flatMap(Int.init) ?? 20).reversed().map(Report.runLine).joined(separator: "\n"))
+case "log":
+    print(Log.tail(args.dropFirst().first.flatMap(Int.init) ?? 50).joined(separator: "\n"))
+case "report": print(Report.text())
 case "hook":
     // lidlezz hook <agent> [event] [json]   — Codex passes its JSON as the last argument,
     // everyone else pipes it on stdin.
@@ -115,10 +125,10 @@ case "helper":
     case .installedButUnreachable: print("helper enabled but not answering; repair it with: lidlezz helper install")
     }
 case "idle":
-    if let m = args.dropFirst().first.flatMap(Int.init), (3...30).contains(m) {
+    if let m = args.dropFirst().first.flatMap(Int.init), Settings.idleRange.contains(m) {
         Settings.idleMinutes = m; print("idle timeout \(m) min")
     } else {
-        print("usage: lidlezz idle <3-30>")
+        print("usage: lidlezz idle <\(Settings.idleRange.lowerBound)-\(Settings.idleRange.upperBound)>")
     }
 case "battery":
     if let p = args.dropFirst().first.flatMap(Int.init), Settings.batteryFloorRange.contains(p) {

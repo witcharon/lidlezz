@@ -25,14 +25,20 @@ public struct Session: Codable, Identifiable {
 }
 
 public enum Sessions {
-    public static let leaseSeconds: TimeInterval = 3600
+    /// An hour, or as long as the Mac waits for the next prompt: a session still being waited for
+    /// has to stay known, or a forced sleep could not say how to resume it.
+    public static var leaseSeconds: TimeInterval { max(3600, Double(Settings.idleMinutes) * 60) }
     /// Usage limits reset up to five hours later.
     public static let waitingLeaseSeconds: TimeInterval = 6 * 3600
-    private static let dir = AppDir.url.appendingPathComponent("sessions", isDirectory: true)
+    /// Every hook event lands here as a file change, so watching it tells when an agent starts.
+    public static let dir: URL = {
+        let url = AppDir.url.appendingPathComponent("sessions", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }()
 
     private static func file(_ id: String) -> URL {
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent(id.replacingOccurrences(of: "/", with: "_") + ".json")
+        dir.appendingPathComponent(id.replacingOccurrences(of: "/", with: "_") + ".json")
     }
 
     /// Applies one hook payload. `event` is what the agent's own wiring passed on the command line;
@@ -150,6 +156,12 @@ public enum Sessions {
         }
     }
 
+    /// When an agent last said anything through its hooks. Sessions made up from a running process
+    /// are refreshed for as long as it is open, so their age says nothing.
+    static func lastReportedActivity(_ sessions: [Session]) -> Date? {
+        sessions.filter { Agents.agent($0.agent ?? "claude")?.startsUnknown != true }.map(\.updatedAt).max()
+    }
+
     /// Agents whose hooks cannot say when a turn begins get one session per running process, and the
     /// process itself supplies the missing signal: while a turn runs the agent spawns child processes
     /// for the tools it calls, and at its prompt it has none. The end of a turn still comes from the
@@ -159,7 +171,11 @@ public enum Sessions {
             let live = processes.filter { agent.processNames.contains($0.name) }
             for p in live {
                 let runningTools = processes.contains { $0.ppid == p.pid }
-                update("\(agent.id):\(p.pid)", agent: agent.id, cwd: Processes.workingDirectory(of: p.pid)) { s in
+                let id = "\(agent.id):\(p.pid)"
+                // This runs every few seconds; only write when there is something new to say.
+                if let known = load(id), known.working || !runningTools,
+                   Date().timeIntervalSince(known.updatedAt) < 60 { continue }
+                update(id, agent: agent.id, cwd: Processes.workingDirectory(of: p.pid)) { s in
                     if runningTools { s.working = true }
                 }
             }

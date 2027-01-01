@@ -1,0 +1,19 @@
+name: Bug report
+description: The Mac slept when it shouldn't have, stayed awake when it shouldn't have, or something else broke
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Include what you expected, and roughly when it happened so the log lines can be matched.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Bug report from Lidlezz
+      description: In the panel, open the ••• menu and choose "Copy bug report", or run `lidlezz report`. It has no prompts in it. Read it through before you post it.
+      render: text
+    validations:
+      required: true

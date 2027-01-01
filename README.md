@@ -1,10 +1,12 @@
 <p align="center">
-  <img src="Assets/readme-banner.png" alt="Lidlezz — Close the lid. Keep it running." width="100%">
+  <img src="Assets/readme-banner.png" alt="Lidlezz: close the lid, keep it running" width="100%">
 </p>
 
+<h1 align="center">Lidlezz keeps your MacBook awake with the lid closed while your AI agent works</h1>
+
 <p align="center">
-  <b>Lidlezz keeps your MacBook awake while your coding agent works, throttles everything the moment the lid closes,<br>
-  and puts the Mac to sleep before it gets hot or the battery runs low.</b>
+  A free Mac menu bar app for Claude Code, Codex, Cursor and other coding agents.<br>
+  Close the lid and the job carries on. When it's done, or the Mac gets too hot, it sleeps.
 </p>
 
 <p align="center">
@@ -21,30 +23,49 @@
 
 ---
 
+<p align="center">
+  <img src="Assets/readme-panel.png" alt="The Lidlezz menu bar panel: live temperature, battery and agent sessions, a 24-hour battery chart with recent runs, and the settings" width="100%">
+</p>
+
 ## Install
+
+With Homebrew:
 
 ```sh
 brew trust witcharon/tap   # Homebrew asks you to trust third-party taps once
 brew install --cask witcharon/tap/lidlezz
 ```
 
-Or download the notarized DMG from [lidlezz.app](https://lidlezz.app) or the [latest release](https://github.com/witcharon/lidlezz/releases/latest).
+Or [download the notarized DMG](https://github.com/witcharon/lidlezz/releases/latest/download/Lidlezz.dmg). You need an Apple Silicon MacBook on macOS 14 or later.
 
-Lidlezz is free and open source under the [MIT license](LICENSE). If it saves you a night of babysitting a laptop, you can [support its development](https://lidlezz.app/#donate).
+On first launch Lidlezz asks for one approval in System Settings and connects to the agents it finds on your Mac. After that, start a task and close the lid.
+
+## Why a closed MacBook stops your agent
+
+macOS has two kinds of sleep. Idle sleep comes after a few quiet minutes, and `caffeinate` can hold it off. Lid sleep comes the moment you shut the lid, and `caffeinate` can't touch it. Your Claude Code session freezes halfway through a tool call and waits until you open the Mac again.
+
+| | Stays awake with the lid closed | Sleeps again by itself | Watches heat and battery |
+|---|---|---|---|
+| `caffeinate` | No | When its command ends | No |
+| `sudo pmset disablesleep 1` | Yes | No, until you set it back to 0 | No |
+| macOS clamshell mode | With a charger and an external display | When you unplug them | macOS defaults |
+| **Lidlezz** | Yes, on battery too | When the agent finishes | Every 3 seconds |
+
+Lidlezz uses `pmset disablesleep` as well. It sets the switch when an agent starts working and clears it afterwards, so a forgotten Mac doesn't drain itself in your bag.
 
 ## What it does
 
-- **Awake only while an agent works.** Every three seconds Lidlezz asks one question: may the Mac sleep right now? If a connected agent is working, sleep is held off; if none is, it is released. The decision can't wait for the lid to close (if `pmset disablesleep` is off at that moment the Mac sleeps at once), so the flag is set ahead of time while the agent runs.
-- **Throttled the moment the lid closes.** On battery with no external display, closing the lid moves the agent's process tree to background QoS (efficiency cores), turns on Low Power Mode and pauses Time Machine and Photos analysis. Opening the lid or plugging in brings it all back. On the charger nothing is slowed down; heat and battery guards always run.
-- **Watched every three seconds.** SoC temperature is read straight from the sensors. Past 95° lid-closed mode turns off; with the lid closed the Mac is put to sleep and the session continues with `claude --resume`.
-- **Two settings.** The battery level where sleep is allowed again (default 15%) and how many minutes after the last job it waits (3–30, default 10), so the Mac does not drop off between two prompts.
-- **A manual switch** keeps the Mac awake for two hours, for tools that have no hooks.
-- **Rejoin when offline.** If the Mac loses all network mid-run, it can rejoin a saved Wi-Fi network you pick (an iPhone hotspot, say). Off by default.
-- **Opens at login** (can be turned off in the panel), so agents are never left unprotected after a restart. Every run is appended as one line to `~/Library/Application Support/Lidlezz/runs.jsonl`.
+- **Follows the agent.** Hooks report when a session starts, works, waits for a usage limit or finishes. Sleep is held off only while there is work.
+- **Waits for your next prompt.** You decide how long the Mac stays up after the last job, from 3 minutes to 2 hours (10 minutes by default). "Allow now" in the panel ends the wait early.
+- **Slows down in the bag.** On battery with the lid closed, the agent's processes move to the efficiency cores, Low Power Mode turns on, and Time Machine and Photos analysis pause. Open the lid or plug in and everything is back to normal.
+- **Lets go before it hurts.** You get a warning at 85°. At 95°, or at the battery level you pick (15% by default), Lidlezz puts a closed Mac to sleep. Next time you open it, the `claude --resume` command is waiting.
+- **Keeps a history.** The panel charts the last 24 hours of battery and lists recent runs with their length, peak temperature and battery use.
+- **Has a manual switch.** "Keep awake for 2 hours" covers tools that can't report their own work.
+- **Rejoins your hotspot.** If the Mac loses its network mid-run, Lidlezz can join a saved network you picked. This is off until you choose one.
 
 ## Supported coding agents
 
-Lidlezz needs two things from each tool: which processes to throttle when the lid closes, and, when possible, when it is actually working. Without the second, the heat, battery and throttling guards still work; you just turn the mode on by hand.
+Lidlezz connects to these on first launch. Each writer only touches its own entries in the agent's config, so your other hooks stay as they are.
 
 | Agent | Coverage | Written to |
 |---|---|---|
@@ -61,8 +82,7 @@ Lidlezz needs two things from each tool: which processes to throttle when the li
 
 - **Codex has a single event**, `agent-turn-complete`. The hook never says a turn started, but the process does: while a turn runs, Codex spawns child processes for the tools it calls, and none while it waits on you. So it counts as working while those children exist, and idle once the hook reports the turn ended. Later turns in an interactive session are covered the same way.
 - **Codex allows only one notify command.** If you already have one, Lidlezz does not remove it: it installs `~/.codex/lidlezz-notify.sh`, which tells Lidlezz first and then runs your old command. The old command is kept in the script on a `# lidlezz-previous:` line and restored by `lidlezz hooks uninstall codex`.
-- **Desktop apps stay open all day**, so their presence does not mean they are working. For these tools the mode ends on the idle timeout, not when processes disappear.
-- Each writer only touches entries carrying its own signature; your own hooks stay where they are.
+- **Desktop apps stay open all day**, so having one open does not count as work. Only its hooks do.
 
 </details>
 
@@ -71,14 +91,17 @@ Lidlezz needs two things from each tool: which processes to throttle when the li
 The CLI ships inside the app:
 
 ```sh
-lidlezz                 # run the mode in the terminal (Ctrl-C turns it off)
+lidlezz                 # keep the Mac awake from the terminal until Ctrl-C
 lidlezz status          # temperature, battery, lid, sessions
 lidlezz sensors         # every temperature sensor
+lidlezz history         # recent runs: length, battery used, peak temperature
+lidlezz log             # what Lidlezz did and why
+lidlezz report          # everything a bug report needs, without your prompts
 lidlezz agents          # which agents are installed and connected
 lidlezz hooks install   # connect every agent found (uninstall / status)
 lidlezz helper install  # install the helper daemon (status)
-lidlezz battery 20      # battery level where the mode turns off
-lidlezz idle 15         # minutes of idle before an automatic run ends (3-30)
+lidlezz battery 20      # battery level where sleep is always allowed (5-50)
+lidlezz idle 120        # minutes to wait for the next prompt (3-120)
 ```
 
 To type it short:
@@ -87,13 +110,31 @@ To type it short:
 ln -s /Applications/Lidlezz.app/Contents/MacOS/lidlezz ~/.local/bin/lidlezz
 ```
 
-## How the helper works
+## Questions
 
-On Apple Silicon the only way to stay awake with the lid closed is `pmset disablesleep`, and that needs root. A small helper daemon inside the app does it (`SMAppService`). On first setup macOS asks once for approval in System Settings › General › Login Items › Allow in the Background. The helper only accepts calls from the Lidlezz app signed by the same team as the helper itself, and only runs `pmset` and `tmutil`.
+### How do I keep Claude Code running when I close my MacBook?
 
-## Requirements
+Install Lidlezz, approve its helper once, and work as usual. It notices when Claude Code starts a task and keeps the Mac awake with the lid closed until the task ends. Cursor, Codex CLI, opencode, Antigravity and Hermes Agent work the same way.
 
-Apple Silicon MacBook Air or MacBook Pro, macOS 14 Sonoma or later. Details in [docs/SUPPORTED-MACS.md](docs/SUPPORTED-MACS.md).
+### Does it work on battery, without an external display?
+
+Yes, that is the case it was built for. With an external display attached, Lidlezz skips the throttling and only watches heat and battery.
+
+### Can my Mac overheat in a bag?
+
+A bag traps heat, so Lidlezz reads the chip's temperature every three seconds. It moves the work to the efficiency cores as soon as the lid closes on battery, and puts the Mac to sleep at 95°. A fanless MacBook Air gets there sooner than a MacBook Pro.
+
+### Why does it need an administrator's approval?
+
+Staying awake with the lid closed takes `pmset disablesleep`, and that needs root. A small helper inside the app runs it (`SMAppService`). macOS asks you to allow it under System Settings › General › Login Items › Allow in the Background. The helper only answers the Lidlezz app signed by the same team, and only runs `pmset` and `tmutil`.
+
+### What does it record, and does any of it leave my Mac?
+
+Nothing leaves your Mac except a check for new versions. In `~/Library/Application Support/Lidlezz` you'll find `lidlezz.log` (what it did and why), `battery.jsonl` (two weeks of battery samples) and `runs.jsonl` (every run). Prompts are never written to any of the three. Live sessions keep the first 80 characters of a prompt so the panel can show them, and delete them with the session.
+
+### Which Macs are supported?
+
+MacBook Air and MacBook Pro with Apple Silicon, on macOS 14 Sonoma or later. The [full list of models](docs/SUPPORTED-MACS.md) says which ones have been tested.
 
 ## Build from source
 
@@ -108,7 +149,7 @@ git clone https://github.com/witcharon/lidlezz.git && cd lidlezz
 
 | Folder | What lives there |
 |---|---|
-| `Sources/LidlezzCore` | Guard policy, sensors, power, hooks, settings |
+| `Sources/LidlezzCore` | Guard policy, sensors, power, hooks, settings, log and history |
 | `Sources/LidlezzApp` | Menu bar app (SwiftUI) and Sparkle updates |
 | `Sources/LidlezzHelper` | Root daemon that runs `pmset` / `tmutil` |
 | `Sources/lidlezz` | Command line tool |
@@ -117,7 +158,9 @@ Maintainers: the release flow is in [RELEASING.md](RELEASING.md).
 
 ## Contributing
 
-Issues and pull requests are welcome. Keep changes small and focused; Lidlezz deliberately has very few settings.
+Issues and pull requests are welcome. For a bug, attach the output of `lidlezz report` (also in the panel's ••• menu as "Copy bug report"). Run `swift test` before you open a pull request, and keep changes small: Lidlezz has very few settings on purpose.
+
+If Lidlezz saved you a night of babysitting a laptop, you can [support its development](https://lidlezz.app/#donate) or leave a star so others find it.
 
 ## License
 

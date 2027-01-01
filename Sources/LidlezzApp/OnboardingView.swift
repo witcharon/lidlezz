@@ -1,7 +1,7 @@
 import SwiftUI
 import LidlezzCore
 
-/// Two screens: what Lidlezz does and its two settings, then the three permissions it needs.
+/// Two screens: what Lidlezz does and the settings that matter most, then the three permissions it needs.
 struct OnboardingView: View {
     @EnvironmentObject var model: Model
     @State private var showingPermissions = false
@@ -13,8 +13,8 @@ struct OnboardingView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14))
                 Text(showingPermissions ? "Set up Lidlezz" : "Welcome to Lidlezz").font(.system(size: 20, weight: .semibold))
                 Text(showingPermissions
-                     ? "Keeping a closed Mac awake needs a few system permissions. Each one is removed when you turn the mode off or quit."
-                     : "Close the lid while Claude Code works. Lidlezz keeps the Mac awake only as long as needed, and never lets it get hot.")
+                     ? "Three things to allow, once. Sleep goes back to normal whenever no agent is working, and when you quit."
+                     : "Close the lid while your coding agent works. Lidlezz keeps the Mac awake until the job is done, and lets it sleep before it gets hot.")
                     .font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .lineSpacing(3).frame(maxWidth: 360).fixedSize(horizontal: false, vertical: true)
             }
@@ -35,23 +35,21 @@ struct OnboardingView: View {
     private var intro: some View {
         VStack(spacing: 14) {
             VStack(spacing: 1) {
-                feature("bolt.fill", "Awake only while Claude Code works",
-                        "Claude Code's hooks report every session. When it finishes, or sits idle for the time you pick below, the Mac sleeps normally.")
+                feature("bolt.fill", "Awake only while an agent works",
+                        "Claude Code, Cursor and the others report when they start and finish. After the wait you pick below, the Mac sleeps as usual.")
                 feature("laptopcomputer", "Throttled when the lid closes on battery",
-                        "Claude Code moves to efficiency cores, Low Power Mode turns on, Photos analysis and Time Machine pause. On the charger it keeps full speed.")
+                        "Agents move to the efficiency cores, Low Power Mode turns on, Photos analysis and Time Machine pause. On the charger they keep full speed.")
                 feature("thermometer.medium", "Watched every 3 seconds",
-                        "At 85° it warns you. At 95° it saves the session and puts the Mac to sleep.")
+                        "At 85° it warns you. At 95° with the lid closed, it puts the Mac to sleep and keeps the command to resume.")
             }
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 12) {
-                AutoStartRow()
-                BatteryFloorRow()
-                IdleTimeoutRow()
-                RejoinRow()
-                OpenAtLoginRow()
+            Card {
+                VStack(alignment: .leading, spacing: 14) {
+                    AutoStartRow()
+                    IdleTimeoutRow()
+                    BatteryFloorRow()
+                }
             }
-            .padding(14)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
         }
     }
 
@@ -88,10 +86,10 @@ struct OnboardingView: View {
         let manual = model.agents.filter { !$0.agent.canReportActivity }.map(\.agent.name)
         if wirable.isEmpty {
             return manual.isEmpty ? "No coding agents found yet; install one and come back"
-                                  : "\(manual.joined(separator: ", ")) has no hook API, so turn the mode on by hand"
+                                  : "\(manual.joined(separator: ", ")) has no hook API, so use the two-hour switch"
         }
         var text = "\(wirable.joined(separator: ", ")) will tell Lidlezz when work starts and finishes"
-        if !manual.isEmpty { text += ". \(manual.joined(separator: ", ")): turn the mode on by hand" }
+        if !manual.isEmpty { text += ". \(manual.joined(separator: ", ")): use the two-hour switch" }
         return text
     }
 

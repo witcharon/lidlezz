@@ -13,7 +13,7 @@ struct FallbackView: View {
                         .overlay(Image(systemName: "exclamationmark").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.orange))
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Lidlezz put your Mac to sleep").font(.system(size: 15, weight: .semibold))
-                        Text("\(r.reason) at \(r.endedAt.formatted(date: .omitted, time: .shortened)) while in the bag. Lid-closed mode was turned off first; the session is saved on disk.")
+                        Text("\(r.reason) at \(r.endedAt.formatted(date: .omitted, time: .shortened)) with the lid closed. Your agent's session is still on disk.")
                             .font(.system(size: 12)).foregroundStyle(.secondary).lineSpacing(2)
                     }
                 }
@@ -21,7 +21,7 @@ struct FallbackView: View {
 
                 VStack(spacing: 8) {
                     row("Peak temp", String(format: "%.0f°", r.peakCelsius), color: Theme.orange)
-                    row("Ran with lid closed", Guardian.duration(r.endedAt.timeIntervalSince(r.startedAt)))
+                    row("Kept awake for", Guardian.duration(r.endedAt.timeIntervalSince(r.startedAt)))
                     row("Battery used", "\(r.batteryStart)% → \(r.batteryEnd)%")
                     if let s = r.sessions.first { row("Session", "\(s.agentName) · \(s.project)", mono: true) }
                 }

@@ -27,7 +27,7 @@ public struct Agent: Identifiable, Hashable {
 }
 
 public enum Agents {
-    /// LIDLEZZ_HOME lets a test run point every config path at a scratch directory.
+    /// LIDLEZZ_HOME lets a test run point every config path, the data and the settings at a scratch directory.
     static var home: URL {
         URL(fileURLWithPath: ProcessInfo.processInfo.environment["LIDLEZZ_HOME"] ?? NSHomeDirectory())
     }

@@ -1,15 +1,16 @@
 import Foundation
 
-/// The one user setting plus onboarding state.
+/// User settings plus onboarding state.
 public enum Settings {
     /// One domain for the app and the CLI.
-    private static let defaults = UserDefaults(suiteName: HelperIdentity.appBundleID + ".settings")!
+    private static let defaults = UserDefaults(suiteName: HelperIdentity.appBundleID
+        + (ProcessInfo.processInfo.environment["LIDLEZZ_HOME"] == nil ? ".settings" : ".settings.test"))!
 
     /// Lid-closed mode turns itself off when the battery reaches this percentage.
     public static let batteryFloorRange = 5...50
 
     public static var batteryFloor: Int {
-        get { min(defaults.object(forKey: "batteryFloor") as? Int ?? 15, batteryFloorRange.upperBound) }
+        get { (defaults.object(forKey: "batteryFloor") as? Int ?? 15).clamped(to: batteryFloorRange) }
         set { defaults.set(newValue, forKey: "batteryFloor") }
     }
 
@@ -25,9 +26,11 @@ public enum Settings {
         set { defaults.set(newValue, forKey: "openAtLogin") }
     }
 
-    /// Minutes without Claude Code activity before an automatically started mode turns off.
+    /// Minutes the Mac stays up after the last agent finished.
+    public static let idleRange = 3...120
+
     public static var idleMinutes: Int {
-        get { defaults.object(forKey: "idleMinutes") as? Int ?? 10 }
+        get { (defaults.object(forKey: "idleMinutes") as? Int ?? 10).clamped(to: idleRange) }
         set { defaults.set(newValue, forKey: "idleMinutes") }
     }
 
@@ -41,4 +44,8 @@ public enum Settings {
         get { defaults.bool(forKey: "onboarded") }
         set { defaults.set(newValue, forKey: "onboarded") }
     }
+}
+
+private extension Int {
+    func clamped(to range: ClosedRange<Int>) -> Int { Swift.min(Swift.max(self, range.lowerBound), range.upperBound) }
 }

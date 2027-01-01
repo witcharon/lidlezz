@@ -5,7 +5,7 @@ cask "lidlezz" do
 
   url "__URL__"
   name "Lidlezz"
-  desc "Keep Claude Code running with the MacBook lid closed, without cooking the Mac"
+  desc "Keep coding agents running with the MacBook lid closed"
   homepage "__HOMEPAGE__"
 
   depends_on macos: :sonoma

@@ -23,17 +23,17 @@ final class Notifier {
         let (title, body): (String, String)
         switch notice {
         case .warm(let t):
-            (title, body) = ("Running warm · \(Int(t))°", "Throttling further. Consider taking the Mac out of the bag.")
+            (title, body) = ("Running warm · \(Int(t))°", "If it reaches \(Int(Guardian.sleepCelsius))°, Lidlezz lets the Mac sleep. Give it some air.")
         case .batteryLow(let p):
-            (title, body) = ("Battery at \(p)%", "Lid-closed mode turns off at \(Settings.batteryFloor)%.")
+            (title, body) = ("Battery at \(p)%", "Lidlezz lets the Mac sleep at \(Settings.batteryFloor)%.")
         case .emergency(let why):
-            (title, body) = ("Lidlezz turned lid-closed mode off", why)
+            (title, body) = ("Lidlezz put your Mac to sleep", why)
         case .limitWait:
             (title, body) = ("Usage limit reached", "Keeping the Mac awake so Claude Code can continue when the limit resets.")
         case .updateAvailable(let v):
             (title, body) = ("Lidlezz \(v) is out", "Run \(Install.brewUpgradeCommand) to update.")
         case .rejoined(let ssid):
-            (title, body) = ("Back online", "Rejoined \(ssid) so Claude Code can carry on.")
+            (title, body) = ("Back online", "Rejoined \(ssid) so your agent can carry on.")
         case .sleepStuck:
             (title, body) = ("Your Mac can't sleep", "Sleep is switched off and the helper isn't answering. "
                              + "Open Lidlezz › Set up… › Repair, or run: \(Helper.releaseSleepCommand)")
